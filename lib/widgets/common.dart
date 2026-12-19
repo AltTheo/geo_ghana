@@ -173,26 +173,6 @@ class CommunityWarning extends StatelessWidget {
       );
 }
 
-/// Bottom sheet with the prototype's look. [builder] gets the sheet context
-/// so buttons can close it.
-Future<T?> showGGSheet<T>(BuildContext context, Widget Function(BuildContext sheet) builder) {
-  return showModalBottomSheet<T>(
-    context: context,
-    backgroundColor: Palette.of(context).panel,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-    builder: (sheet) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [builder(sheet)],
-        ),
-      ),
-    ),
-  );
-}
-
 class SheetTitle extends StatelessWidget {
   final String text;
   const SheetTitle(this.text, {super.key});

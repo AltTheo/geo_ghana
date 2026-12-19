@@ -217,13 +217,6 @@ class AppState extends ChangeNotifier {
 
   final _rnd = Random();
 
-  // Navigation
-  int tab = 0;
-  void setTab(int i) {
-    tab = i;
-    notifyListeners();
-  }
-
   // Destination and route
   String dest = places.first.name;
   RouteMode mode = RouteMode.fast;
@@ -293,7 +286,6 @@ class AppState extends ChangeNotifier {
         ),
       );
     }
-    tab = 0;
     notifyListeners();
     return t.key == 'caution'
         ? 'Caution area reported. It shows to others after 3 drivers confirm.'

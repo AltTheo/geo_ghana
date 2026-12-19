@@ -91,10 +91,13 @@ ThemeData buildTheme(Brightness brightness) {
 }
 
 /// Shows the app's custom snackbar: brand green, rounded, with an icon badge.
-/// It floats above the nav pill (the Scaffold places floating snackbars
-/// above its bottomNavigationBar).
-void toast(BuildContext context, String message, {IconData icon = Icons.info_outline_rounded}) {
-  ScaffoldMessenger.of(context)
+void toast(BuildContext context, String message, {IconData icon = Icons.info_outline_rounded}) =>
+    toastOn(ScaffoldMessenger.of(context), message, icon: icon);
+
+/// Same as [toast], for when the page that triggered it is closing: grab the
+/// messenger before `Navigator.pop`, then show the message on the next page.
+void toastOn(ScaffoldMessengerState messenger, String message, {IconData icon = Icons.info_outline_rounded}) {
+  messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(

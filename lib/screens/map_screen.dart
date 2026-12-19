@@ -6,13 +6,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../state.dart';
 import '../theme.dart';
+import '../widgets/adaptive.dart';
 import '../widgets/common.dart';
 import '../widgets/map_painter.dart';
 import 'alerts_screen.dart';
+import 'report_screen.dart';
+import 'routes_screen.dart';
 
 class MapScreen extends StatefulWidget {
   final AppState s;
-  const MapScreen({super.key, required this.s});
+  /// Start with the "Where to?" sheet open (launch flag GG_PAGE=whereto).
+  final bool openSheet;
+  const MapScreen({super.key, required this.s, this.openSheet = false});
 
   @override
   State<MapScreen> createState() => _MapScreenState();
@@ -40,6 +45,7 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
   void initState() {
     super.initState();
     _search.text = s.dest;
+    _sheetOpen = widget.openSheet;
     s.addListener(_syncAnimation);
     _syncAnimation();
     _speedTimer = Timer.periodic(const Duration(milliseconds: 500), (_) {
@@ -70,6 +76,8 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
 
   // ------------------------------------------------------------ actions
 
+  void _open(Widget page) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+
   void _recentre() {
     if (_home != null) _tc.value = _home!.clone();
   }
@@ -96,22 +104,16 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
   void _go() {
     final ahead = s.mapRoutes;
     if (ahead.isEmpty) return _startNav();
-    showGGSheet(context, (sheet) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const SheetTitle('Community route ahead'),
-        SheetBody('Other drivers say they have used ${ahead.first.name}. It is not an official route. '
-            'We can’t guarantee it is safe or that the road is in good condition.'),
-        GoButton('Use shortcut', onPressed: () {
-          Navigator.pop(sheet);
-          _startNav();
-        }),
-        const SizedBox(height: 8),
-        LineButton('Stay on the main road', big: true, onPressed: () {
-          Navigator.pop(sheet);
-          _startNav();
-        }),
-      ]);
-    });
+    showActionSheet(
+      context,
+      title: 'Community route ahead',
+      message: 'Other drivers say they have used ${ahead.first.name}. It is not an official route. '
+          'We can’t guarantee it is safe or that the road is in good condition.',
+      actions: [
+        SheetAction('Use shortcut', primary: true, onPressed: _startNav),
+        SheetAction('Stay on the main road', onPressed: _startNav),
+      ],
+    );
   }
 
   void _share() {
@@ -121,68 +123,53 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
   }
 
   void _hazardSheet(Hazard h) {
-    showGGSheet(context, (sheet) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        h.pending ? Tag.pending('Waiting for confirmations', context) : Tag.ok('Confirmed by ${h.confirms} drivers'),
-        SheetTitle(h.type.name),
-        SheetBody('Reported ${h.age}. Demo data, not a live report.'
-            '${h.type.key == 'caution' ? ' Areas are only flagged after several drivers confirm, so one person can’t label a neighbourhood.' : ''}'),
-        Row(children: [
-          Expanded(
-            child: GoButton('Still there', onPressed: () {
-              Navigator.pop(sheet);
-              s.confirmHazard(h);
-              toast(context, 'Thanks. Confirmation added.');
-            }),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: LineButton('It has cleared', big: true, onPressed: () {
-              Navigator.pop(sheet);
-              s.clearHazard(h);
-              toast(context, 'Thanks. Marked as cleared.');
-            }),
-          ),
-        ]),
-      ]);
-    });
+    showActionSheet(
+      context,
+      tag: h.pending ? Tag.pending('Waiting for confirmations', context) : Tag.ok('Confirmed by ${h.confirms} drivers'),
+      title: h.type.name,
+      message: 'Reported ${h.age}. Demo data, not a live report.'
+          '${h.type.key == 'caution' ? ' Areas are only flagged after several drivers confirm, so one person can’t label a neighbourhood.' : ''}',
+      actions: [
+        SheetAction('Still there', primary: true, onPressed: () {
+          s.confirmHazard(h);
+          toast(context, 'Thanks. Confirmation added.', icon: Icons.check_circle_outline);
+        }),
+        SheetAction('It has cleared', onPressed: () {
+          s.clearHazard(h);
+          toast(context, 'Thanks. Marked as cleared.', icon: Icons.check_circle_outline);
+        }),
+      ],
+    );
   }
 
   void _poiSheet(Poi p) {
     final metres = ((p.pos - me).distance * 5 / 10).round() * 10;
-    showGGSheet(context, (sheet) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Align(alignment: Alignment.centerLeft, child: Tag.pending('Demo data', context)),
-        SheetTitle(p.type.name),
-        SheetBody('About $metres m from you. Example location, not a real business.'),
-        GoButton('Add as a stop', onPressed: () {
-          Navigator.pop(sheet);
-          toast(context, '${p.type.name} added as a stop.');
-        }),
-        const SizedBox(height: 8),
-        LineButton('Close', big: true, onPressed: () => Navigator.pop(sheet)),
-      ]);
-    });
+    showActionSheet(
+      context,
+      tag: Tag.pending('Demo data', context),
+      title: p.type.name,
+      message: 'About $metres m from you. Example location, not a real business.',
+      actions: [
+        SheetAction('Add as a stop', primary: true, onPressed: () => toast(context, '${p.type.name} added as a stop.')),
+      ],
+      cancelLabel: 'Close',
+    );
   }
 
   void _routeSheet(CommunityRoute r) {
-    showGGSheet(context, (sheet) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Tag.pending(r.inReview ? 'With Geo Ghana team for review' : 'Community route, not official', context),
-        ),
-        SheetTitle(r.name),
-        SheetBody('${r.detail} Used by ${r.drivers} drivers.'),
-        const CommunityWarning(),
-        GoButton('Use this route', onPressed: () {
-          Navigator.pop(sheet);
+    showActionSheet(
+      context,
+      tag: Tag.pending(r.inReview ? 'With Geo Ghana team for review' : 'Community route, not official', context),
+      title: r.name,
+      message: '${r.detail} Used by ${r.drivers} drivers.',
+      extra: const CommunityWarning(),
+      actions: [
+        SheetAction('Use this route', primary: true, onPressed: () {
           toast(context, 'Routing via ${r.name}. Take care, this road is unverified.');
         }),
-        const SizedBox(height: 8),
-        LineButton('Close', big: true, onPressed: () => Navigator.pop(sheet)),
-      ]);
-    });
+      ],
+      cancelLabel: 'Close',
+    );
   }
 
   // ------------------------------------------------------------ build
@@ -203,7 +190,7 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
             icon: Icons.notifications_none,
             label: 'Alerts',
             badge: s.alerts.length,
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => AlertsScreen(s: s))),
+            onTap: () => _open(AlertsScreen(s: s)),
           ),
           _Fab(
             icon: s.muted ? Icons.volume_off_outlined : Icons.volume_up_outlined,
@@ -222,20 +209,37 @@ class _MapScreenState extends State<MapScreen> with SingleTickerProviderStateMix
           ),
         ]),
       ),
-      // Flood banner, or the small warning button when it is hidden
-      if (s.bannerVisible)
-        Positioned(left: 68, right: 12, top: top + 12, child: _banner())
-      else
-        Positioned(
-          right: 12,
-          top: top + 12,
-          child: _Fab(
+      // Right column: Report and Routes open their pages. When the flood
+      // banner is hidden, its warning button sits underneath.
+      Positioned(
+        right: 12,
+        top: top + 12,
+        child: Column(children: [
+          _Fab(
             icon: Icons.warning_amber_rounded,
-            iconColor: const Color(0xFFC98A00),
-            label: 'Show alert',
-            onTap: () => s.setBanner(true),
+            iconColor: GG.red,
+            caption: 'Report',
+            label: 'Report a problem',
+            onTap: () => _open(ReportScreen(s: s)),
           ),
-        ),
+          _Fab(
+            icon: Icons.alt_route,
+            iconColor: GG.green,
+            caption: 'Routes',
+            label: 'Route discovery',
+            onTap: () => _open(RoutesScreen(s: s)),
+          ),
+          if (!s.bannerVisible)
+            _Fab(
+              icon: Icons.water,
+              iconColor: GG.blue,
+              label: 'Show flood alert',
+              onTap: () => s.setBanner(true),
+            ),
+        ]),
+      ),
+      // Flood banner, between the left and right button columns
+      if (s.bannerVisible) Positioned(left: 68, right: 84, top: top + 12, child: _banner()),
       Align(alignment: Alignment.bottomCenter, child: _bottom(p)),
     ]);
   }
@@ -676,7 +680,11 @@ class _Fab extends StatelessWidget {
   final int badge;
   final Color? iconColor, bg;
   final EdgeInsets margin;
+
+  /// Optional word under the icon. Makes the button a bit bigger.
+  final String? caption;
   const _Fab({
+    this.caption,
     required this.icon,
     required this.label,
     required this.onTap,
@@ -704,10 +712,17 @@ class _Fab extends StatelessWidget {
               onTap: onTap,
               borderRadius: BorderRadius.circular(14),
               child: SizedBox(
-                width: 44,
-                height: 44,
+                width: caption == null ? 44 : 60,
+                height: caption == null ? 44 : 56,
                 child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
-                  Icon(icon, size: 22, color: iconColor ?? p.ink),
+                  if (caption == null)
+                    Icon(icon, size: 22, color: iconColor ?? p.ink)
+                  else
+                    Column(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(icon, size: 22, color: iconColor ?? p.ink),
+                      const SizedBox(height: 2),
+                      Text(caption!, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: p.ink)),
+                    ]),
                   if (badge > 0)
                     Positioned(
                       top: -5,

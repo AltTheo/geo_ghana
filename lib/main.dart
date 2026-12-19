@@ -1,25 +1,30 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'screens/alerts_screen.dart';
 import 'screens/map_screen.dart';
 import 'screens/report_screen.dart';
 import 'screens/routes_screen.dart';
 import 'state.dart';
 import 'theme.dart';
+import 'widgets/adaptive.dart';
 import 'widgets/app_drawer.dart';
 
 /// Optional launch flags for testing sessions, e.g.
-/// `flutter run --dart-define=GG_TAB=1 --dart-define=GG_NO_INTRO=true`
-const _startTab = int.fromEnvironment('GG_TAB');
+/// `flutter run --dart-define=GG_NO_INTRO=true --dart-define=GG_PAGE=report`
+/// GG_PAGE opens a page over the map at launch: `report`, `routes` or
+/// `alerts`, or `whereto` to start with the "Where to?" sheet open.
+const _startPage = String.fromEnvironment('GG_PAGE');
 const _noIntro = bool.fromEnvironment('GG_NO_INTRO');
 
 void main() {
-  runApp(GeoGhanaApp(state: AppState()..tab = _startTab.clamp(0, 2), showIntro: !_noIntro));
+  runApp(GeoGhanaApp(state: AppState(), showIntro: !_noIntro, startPage: _startPage));
 }
 
 class GeoGhanaApp extends StatelessWidget {
   final AppState state;
   final bool showIntro;
-  const GeoGhanaApp({super.key, required this.state, this.showIntro = true});
+  final String startPage;
+  const GeoGhanaApp({super.key, required this.state, this.showIntro = true, this.startPage = ''});
 
   @override
   Widget build(BuildContext context) {
@@ -31,7 +36,7 @@ class GeoGhanaApp extends StatelessWidget {
         theme: buildTheme(Brightness.light),
         darkTheme: buildTheme(Brightness.dark),
         themeMode: state.themeMode,
-        home: Shell(s: state, showIntro: showIntro),
+        home: Shell(s: state, showIntro: showIntro, startPage: startPage),
       ),
     );
   }
@@ -40,7 +45,8 @@ class GeoGhanaApp extends StatelessWidget {
 class Shell extends StatefulWidget {
   final AppState s;
   final bool showIntro;
-  const Shell({super.key, required this.s, this.showIntro = true});
+  final String startPage;
+  const Shell({super.key, required this.s, this.showIntro = true, this.startPage = ''});
 
   @override
   State<Shell> createState() => _ShellState();
@@ -52,97 +58,36 @@ class _ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
-    if (widget.showIntro) WidgetsBinding.instance.addPostFrameCallback((_) => _intro());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final page = switch (widget.startPage) {
+        'report' => ReportScreen(s: s),
+        'routes' => RoutesScreen(s: s),
+        'alerts' => AlertsScreen(s: s),
+        _ => null,
+      };
+      if (page != null) Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+      if (widget.showIntro) _intro();
+    });
   }
 
   void _intro() {
-    showDialog<void>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('Geo Ghana prototype'),
-        content: const Text(
-          'Demo data, not live. Every report, flood and confirmation here is made up '
+    showAppDialog(
+      context,
+      title: 'Geo Ghana prototype',
+      message: 'Demo data, not live. Every report, flood and confirmation here is made up '
           'to show how the app would work.',
-        ),
-        actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Got it'))],
-      ),
+      actions: const [SheetAction('Got it', primary: true)],
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final p = Palette.of(context);
+    // Map only: Report and Routes open from buttons on the map.
     return Scaffold(
-      backgroundColor: p.panel,
-      extendBody: true, // content runs behind the floating nav bar
+      backgroundColor: Palette.of(context).panel,
       drawer: AppDrawer(s: s),
       drawerScrimColor: Colors.black26, // lighter scrim so the frosted menu reads
-      body: IndexedStack(
-        index: s.tab,
-        children: [
-          MapScreen(s: s),
-          ReportScreen(s: s),
-          RoutesScreen(s: s),
-        ],
-      ),
-      bottomNavigationBar: _dock(p),
-    );
-  }
-
-  Widget _dock(Palette p) {
-    const tabs = [
-      (Icons.map_outlined, 'Map'),
-      (Icons.warning_amber_rounded, 'Report'),
-      (Icons.alt_route, 'Routes'),
-    ];
-    // No background: the pill floats over the content behind it.
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-      child: SafeArea(
-        top: false,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-          decoration: BoxDecoration(
-            color: p.panel,
-            borderRadius: BorderRadius.circular(30),
-            border: Border.all(color: p.line),
-            boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 14, offset: Offset(0, 4))],
-          ),
-          child: Row(children: [
-            for (var i = 0; i < tabs.length; i++)
-              Expanded(
-                child: Semantics(
-                  button: true,
-                  selected: s.tab == i,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(24),
-                    onTap: () => s.setTab(i),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 150),
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      decoration: BoxDecoration(
-                        color: s.tab == i ? GG.red.withValues(alpha: .12) : Colors.transparent,
-                        borderRadius: BorderRadius.circular(24),
-                      ),
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(tabs[i].$1, size: 22, color: s.tab == i ? GG.red : p.muted),
-                        const SizedBox(height: 3),
-                        Text(
-                          tabs[i].$2,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: s.tab == i ? GG.red : p.muted,
-                          ),
-                        ),
-                      ]),
-                    ),
-                  ),
-                ),
-              ),
-          ]),
-        ),
-      ),
+      body: MapScreen(s: s, openSheet: widget.startPage == 'whereto'),
     );
   }
 }

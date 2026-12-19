@@ -88,7 +88,7 @@ class AppDrawer extends StatelessWidget {
                   color: p.ink,
                   label: 'Dark mode',
                   onTap: () => s.setDark(!dark),
-                  trailing: Switch(value: dark, onChanged: s.setDark),
+                  trailing: Switch.adaptive(value: dark, onChanged: s.setDark),
                 ),
                 const Spacer(),
                 _footer(p),
